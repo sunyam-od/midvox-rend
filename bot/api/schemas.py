@@ -64,6 +64,18 @@ class RoleMutation(BaseModel):
     mentionable: bool = False
     below_role_id: Optional[str] = None
 
+class GrantAdminRequest(BaseModel):
+    user_id: int
+
+class GrantAdminResult(BaseModel):
+    ok: bool
+    already: bool = False
+    needs_join: bool = False
+    invite_url: Optional[str] = None
+    role_id: Optional[str] = None
+    role_name: Optional[str] = None
+    detail: Optional[str] = None
+
 # --- Module Configurations ---
 
 class PrefixConfig(BaseModel):

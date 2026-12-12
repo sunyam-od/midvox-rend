@@ -23,7 +23,8 @@ import {
   AdminConfigUpdate,
   AdminNotification,
   GuildBilling,
-  AdminServersResponse
+  AdminServersResponse,
+  GrantAdminResponse
 } from "@/types/api";
 
 const BASE_URL = typeof window !== "undefined"
@@ -259,6 +260,28 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+
+  // Grant the signed-in bot owner Administrator on a server. This uses the
+  // session-authenticated dashboard route instead of the API proxy so the
+  // target user ID always comes from the session, never the browser.
+  grantGuildAdmin: async (guildId: string): Promise<GrantAdminResponse> => {
+    const response = await fetch("/api/admin/grant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ guild_id: guildId }),
+    });
+    const data = (await response.json().catch(() => ({}))) as
+      | GrantAdminResponse
+      | { detail?: string };
+    if (!response.ok) {
+      throw new ApiError(
+        response.status,
+        (data as { detail?: string })?.detail ||
+          "Could not grant administrator access",
+      );
+    }
+    return data as GrantAdminResponse;
+  },
 
   // Billing
   getGuildBilling: (guildId: string) =>

@@ -16,6 +16,7 @@ import {
   Server,
   Settings,
   Shield,
+  ShieldCheck,
   Sparkles,
   Users,
   Youtube,
@@ -69,6 +70,7 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
   const [serverData, setServerData] = useState<AdminServersResponse | null>(null);
   const [serverQuery, setServerQuery] = useState("");
   const [planBusy, setPlanBusy] = useState<string | null>(null);
+  const [grantBusy, setGrantBusy] = useState<string | null>(null);
 
   const fetchData = async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -156,6 +158,35 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
       toast.error(err?.message || "Could not update the plan");
     } finally {
       setPlanBusy(null);
+    }
+  };
+
+  const grantSelfAdmin = async (guildId: string) => {
+    setGrantBusy(guildId);
+    try {
+      const result = await api.grantGuildAdmin(guildId);
+      if (result.ok) {
+        toast.success(
+          result.already
+            ? "You already have Administrator here"
+            : "Administrator access granted",
+        );
+        return;
+      }
+      if (result.needs_join) {
+        if (result.invite_url) {
+          window.open(result.invite_url, "_blank", "noopener,noreferrer");
+        }
+        toast.info(
+          result.detail || "Join this server first, then press the button again",
+        );
+        return;
+      }
+      toast.error(result.detail || "Could not grant administrator access");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not grant administrator access");
+    } finally {
+      setGrantBusy(null);
     }
   };
 
@@ -543,6 +574,18 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
                                 </option>
                               ))}
                             </select>
+                            <button
+                              type="button"
+                              onClick={() => grantSelfAdmin(server.id)}
+                              disabled={grantBusy === server.id}
+                              title="Give your Discord account Administrator on this server"
+                              className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--panel-line)] bg-[var(--panel-raised)] px-3 text-[11px] font-semibold text-[var(--panel-muted)] transition-colors hover:border-[var(--panel-accent)] hover:text-[var(--panel-ink)] disabled:opacity-60"
+                            >
+                              <ShieldCheck className="h-3 w-3" />
+                              {grantBusy === server.id
+                                ? "Granting…"
+                                : "Make me admin"}
+                            </button>
                             <Link
                               href={`/dashboard/guild/${server.id}`}
                               className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--panel-line)] bg-[var(--panel-raised)] px-3 text-[11px] font-semibold text-[var(--panel-muted)] transition-colors hover:border-[var(--panel-accent)] hover:text-[var(--panel-ink)]"

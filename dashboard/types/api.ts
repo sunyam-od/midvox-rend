@@ -321,3 +321,13 @@ export interface AdminServersResponse {
   total_members: number;
   premium_servers: number;
 }
+
+export interface GrantAdminResponse {
+  ok: boolean;
+  already: boolean;
+  needs_join: boolean;
+  invite_url: string | null;
+  role_id: string | null;
+  role_name: string | null;
+  detail: string | null;
+}

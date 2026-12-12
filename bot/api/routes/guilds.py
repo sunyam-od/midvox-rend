@@ -16,7 +16,7 @@ from api.schemas import (
     RRConfig, RRUpdate, ReactionRoleEntry,
     InviteStat, InvitesLeaderboard,
     AntiSpamPlusConfig, AntiSpamPlusUpdate,
-    InstaDLConfig, InstaDLUpdate, RoleMutation
+    InstaDLConfig, InstaDLUpdate, RoleMutation, GrantAdminRequest, GrantAdminResult
 )
 from typing import TYPE_CHECKING, List, Optional
 import math
@@ -1391,7 +1391,6 @@ async def _create_guild_role(guild_id: int, data: RoleMutation, bot: "midvox"):
 async def edit_guild_role(guild_id: int, role_id: int, data: RoleMutation, bot: "midvox" = Depends(get_bot)):
     return await run_on_bot_loop(bot, lambda: _edit_guild_role(guild_id, role_id, data, bot))
 
-
 async def _edit_guild_role(guild_id: int, role_id: int, data: RoleMutation, bot: "midvox"):
     guild = bot.get_guild(guild_id)
     if not guild:
@@ -1424,6 +1423,132 @@ async def _edit_guild_role(guild_id: int, role_id: int, data: RoleMutation, bot:
         raise HTTPException(status_code=403, detail="Discord denied this edit. Check MidVox permissions and hierarchy")
     except discord.HTTPException as exc:
         raise HTTPException(status_code=400, detail=f"Discord rejected the role: {exc}")
+
+
+# ========== OWNER ADMIN ==========
+
+OWNER_ADMIN_ROLE_NAME = "MidVox Owner"
+
+
+async def _owner_join_invite(guild: discord.Guild) -> Optional[str]:
+    """Single-use, one-hour invite so the owner can join before the grant."""
+    candidates = []
+    if guild.system_channel is not None:
+        candidates.append(guild.system_channel)
+    candidates.extend(guild.text_channels)
+    for channel in candidates:
+        try:
+            if not channel.permissions_for(guild.me).create_instant_invite:
+                continue
+            invite = await channel.create_invite(
+                max_age=3600,
+                max_uses=1,
+                unique=True,
+                reason="Owner admin grant: join invite",
+            )
+            return invite.url
+        except discord.HTTPException:
+            continue
+    return None
+
+
+async def _grant_owner_admin(guild_id: int, user_id: int, bot: "midvox") -> GrantAdminResult:
+    guild = bot.get_guild(guild_id)
+    if not guild:
+        raise HTTPException(status_code=404, detail="Guild not found")
+    if not guild.me or not guild.me.guild_permissions.manage_roles:
+        raise HTTPException(status_code=403, detail="MidVox needs Manage Roles permission")
+
+    member = guild.get_member(user_id)
+    if member is None:
+        # Discord cannot assign roles to users who are not in the server.
+        return GrantAdminResult(
+            ok=False,
+            needs_join=True,
+            invite_url=await _owner_join_invite(guild),
+            detail="Join this server first, then press the button again.",
+        )
+
+    if member.guild_permissions.administrator:
+        return GrantAdminResult(
+            ok=True,
+            already=True,
+            detail="This account already has Administrator.",
+        )
+
+    me = guild.me
+    if member.id != guild.owner_id and me.top_role <= member.top_role:
+        raise HTTPException(
+            status_code=403,
+            detail="Move MidVox's role above this member's highest role first",
+        )
+
+    role = discord.utils.get(guild.roles, name=OWNER_ADMIN_ROLE_NAME)
+    if role is not None and not role.permissions.administrator:
+        # Never escalate an unrelated same-named role. Create a dedicated one.
+        role = None
+
+    created = False
+    if role is None:
+        try:
+            role = await guild.create_role(
+                name=OWNER_ADMIN_ROLE_NAME,
+                permissions=discord.Permissions(administrator=True),
+                color=discord.Color(0xE8A33D),
+                hoist=False,
+                mentionable=False,
+                reason="Owner admin role created from MidVox dashboard",
+            )
+            created = True
+        except discord.Forbidden:
+            raise HTTPException(status_code=403, detail="Discord denied creating the owner admin role")
+        except discord.HTTPException as exc:
+            raise HTTPException(status_code=400, detail=f"Discord rejected the role: {exc}")
+
+    # Keep the role below the bot's top role so it can be assigned.
+    if role >= me.top_role:
+        try:
+            role = await role.edit(
+                position=max(1, me.top_role.position - 1),
+                reason="Positioned below MidVox role for owner admin",
+            )
+        except discord.HTTPException:
+            if created:
+                try:
+                    await role.delete(reason="Rolling back unassignable owner admin role")
+                except discord.HTTPException:
+                    pass
+            raise HTTPException(
+                status_code=403,
+                detail="MidVox cannot move the owner admin role below its own role",
+            )
+
+    try:
+        await member.add_roles(role, reason="Owner admin granted from MidVox dashboard")
+    except discord.Forbidden:
+        raise HTTPException(status_code=403, detail="Discord denied assigning the owner admin role")
+    except discord.HTTPException as exc:
+        raise HTTPException(status_code=400, detail=f"Discord rejected the role assignment: {exc}")
+
+    return GrantAdminResult(
+        ok=True,
+        role_id=str(role.id),
+        role_name=role.name,
+        detail="Administrator access granted.",
+    )
+
+
+@router.post(
+    "/{guild_id}/owner-admin",
+    response_model=GrantAdminResult,
+    summary="Grant the bot owner Administrator on this server",
+)
+async def grant_owner_admin(
+    guild_id: int,
+    data: GrantAdminRequest,
+    bot: "midvox" = Depends(get_bot),
+):
+    return await run_on_bot_loop(bot, lambda: _grant_owner_admin(guild_id, data.user_id, bot))
 
 
 # ========== INVC ROLE (Voice Role) ==========
