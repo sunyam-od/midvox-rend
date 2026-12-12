@@ -1,13 +1,31 @@
 import type { Metadata } from "next";
-import { Space_Grotesk, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/auth-provider";
 
-const spaceGrotesk  = Space_Grotesk({ subsets: ["latin"], variable: "--font-space-grotesk", display: "swap", weight: ["400","500","600","700"] });
-const plusJakarta   = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-plus-jakarta", display: "swap" });
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
+// Self-hosted variable fonts. Keeping the files in the repository removes the
+// build-time request to fonts.googleapis.com, which occasionally fails on
+// Render with "An error occurred in `next/font`" and blocks the deploy.
+const spaceGrotesk = localFont({
+  src: "./fonts/space-grotesk-latin.woff2",
+  variable: "--font-space-grotesk",
+  display: "swap",
+  weight: "300 700",
+});
+const plusJakarta = localFont({
+  src: "./fonts/plus-jakarta-sans-latin.woff2",
+  variable: "--font-plus-jakarta",
+  display: "swap",
+  weight: "200 800",
+});
+const jetbrainsMono = localFont({
+  src: "./fonts/jetbrains-mono-latin.woff2",
+  variable: "--font-mono",
+  display: "swap",
+  weight: "100 800",
+});
 
 const brandName = process.env.NEXT_PUBLIC_BRAND_NAME || "MidVox";
 
