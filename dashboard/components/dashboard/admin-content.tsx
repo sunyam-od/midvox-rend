@@ -11,6 +11,7 @@ import {
   Globe,
   Instagram,
   Lock,
+  LogIn,
   RefreshCw,
   Search,
   Server,
@@ -71,6 +72,7 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
   const [serverQuery, setServerQuery] = useState("");
   const [planBusy, setPlanBusy] = useState<string | null>(null);
   const [grantBusy, setGrantBusy] = useState<string | null>(null);
+  const [inviteBusy, setInviteBusy] = useState<string | null>(null);
 
   const fetchData = async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -187,6 +189,32 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
       toast.error(err?.message || "Could not grant administrator access");
     } finally {
       setGrantBusy(null);
+    }
+  };
+
+  const joinServer = async (guildId: string) => {
+    setInviteBusy(guildId);
+    try {
+      const result = await api.createGuildInvite(guildId);
+      if (result.already_member) {
+        window.open(
+          `https://discord.com/channels/${guildId}`,
+          "_blank",
+          "noopener,noreferrer",
+        );
+        toast.success("Opening this server in Discord");
+        return;
+      }
+      if (result.ok && result.invite_url) {
+        window.open(result.invite_url, "_blank", "noopener,noreferrer");
+        toast.success("Join invite opened");
+        return;
+      }
+      toast.error(result.detail || "Could not create a join invite");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not create a join invite");
+    } finally {
+      setInviteBusy(null);
     }
   };
 
@@ -496,7 +524,7 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
+              <table className="w-full min-w-[980px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-[var(--panel-line)] text-[11px] uppercase tracking-wide text-[var(--panel-faint)]">
                     <th className="px-5 py-3 font-semibold">Server</th>
@@ -574,6 +602,16 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
                                 </option>
                               ))}
                             </select>
+                            <button
+                              type="button"
+                              onClick={() => joinServer(server.id)}
+                              disabled={inviteBusy === server.id}
+                              title="Open or join this Discord server"
+                              className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--panel-line)] bg-[var(--panel-raised)] px-3 text-[11px] font-semibold text-[var(--panel-muted)] transition-colors hover:border-[var(--panel-accent)] hover:text-[var(--panel-ink)] disabled:opacity-60"
+                            >
+                              <LogIn className="h-3 w-3" />
+                              {inviteBusy === server.id ? "Opening…" : "Join"}
+                            </button>
                             <button
                               type="button"
                               onClick={() => grantSelfAdmin(server.id)}

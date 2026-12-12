@@ -16,7 +16,8 @@ from api.schemas import (
     RRConfig, RRUpdate, ReactionRoleEntry,
     InviteStat, InvitesLeaderboard,
     AntiSpamPlusConfig, AntiSpamPlusUpdate,
-    InstaDLConfig, InstaDLUpdate, RoleMutation, GrantAdminRequest, GrantAdminResult
+    InstaDLConfig, InstaDLUpdate, RoleMutation, GrantAdminRequest, GrantAdminResult,
+    GuildInviteResult
 )
 from typing import TYPE_CHECKING, List, Optional
 import math
@@ -1549,6 +1550,40 @@ async def grant_owner_admin(
     bot: "midvox" = Depends(get_bot),
 ):
     return await run_on_bot_loop(bot, lambda: _grant_owner_admin(guild_id, data.user_id, bot))
+
+
+async def _create_owner_invite(guild_id: int, user_id: int, bot: "midvox") -> GuildInviteResult:
+    guild = bot.get_guild(guild_id)
+    if not guild:
+        raise HTTPException(status_code=404, detail="Guild not found")
+    if guild.get_member(user_id) is not None:
+        return GuildInviteResult(
+            ok=True,
+            already_member=True,
+            detail="You are already a member of this server.",
+        )
+    if guild.me is None:
+        raise HTTPException(status_code=404, detail="Guild is unavailable")
+    invite_url = await _owner_join_invite(guild)
+    if not invite_url:
+        return GuildInviteResult(
+            ok=False,
+            detail="MidVox needs Create Invite permission in one channel.",
+        )
+    return GuildInviteResult(ok=True, invite_url=invite_url)
+
+
+@router.post(
+    "/{guild_id}/owner-invite",
+    response_model=GuildInviteResult,
+    summary="Create a join invite for the bot owner",
+)
+async def create_owner_invite(
+    guild_id: int,
+    data: GrantAdminRequest,
+    bot: "midvox" = Depends(get_bot),
+):
+    return await run_on_bot_loop(bot, lambda: _create_owner_invite(guild_id, data.user_id, bot))
 
 
 # ========== INVC ROLE (Voice Role) ==========

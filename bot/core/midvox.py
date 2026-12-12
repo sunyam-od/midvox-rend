@@ -5,6 +5,7 @@ import aiohttp
 import json
 import jishaku
 import asyncio
+import os
 import typing
 from typing import List
 import aiosqlite
@@ -61,20 +62,21 @@ class midvox(commands.AutoShardedBot):
         if not self.guilds:
             return
 
-        guild = self.guilds[0]  # Use first available guild for prefix
+        guild = self._primary_guild()  # The server the status represents
         try:
             config = await getConfig(guild.id)
             prefix = config.get("prefix", ">")
         except:
             prefix = ">"
 
-        user_count = sum(g.member_count or 0 for g in self.guilds)
-        guild_count = len(self.guilds)
+        # Discord presence is global, so the bot cannot show a different count
+        # for each server. Show the main community's members instead of the
+        # total number of servers; the dashboard lists every guild separately.
+        member_count = guild.member_count or 0
 
         self.status_list = [
             (discord.ActivityType.playing, f"{prefix}help | Security in your Server"),
-            (discord.ActivityType.watching, f"{user_count} users"),
-            (discord.ActivityType.watching, f"{guild_count} servers"),
+            (discord.ActivityType.watching, f"{member_count:,} members"),
             (discord.ActivityType.listening, "MidNight"),
             (discord.ActivityType.playing, f"Protector {BotName}"),
         ]
@@ -83,6 +85,22 @@ class midvox(commands.AutoShardedBot):
         # This task only changes the activity, not the online status (dnd, idle, etc.)
         await self.change_presence(activity=discord.Activity(type=current[0], name=current[1]))
         self.status_index += 1
+
+    def _primary_guild(self):
+        """Return the guild whose member count the global status should show.
+
+        `MAIN_GUILD_ID` (or `PRIMARY_GUILD_ID`) pins the main community. Without
+        it, the largest guild is used so the status reflects the busiest server.
+        """
+        raw = (os.getenv("MAIN_GUILD_ID") or os.getenv("PRIMARY_GUILD_ID") or "").strip()
+        if raw:
+            try:
+                guild = self.get_guild(int(raw))
+            except (TypeError, ValueError):
+                guild = None
+            if guild is not None:
+                return guild
+        return max(self.guilds, key=lambda item: item.member_count or 0)
 
     async def send_raw(self, channel_id: int, content: str, **kwargs) -> typing.Optional[discord.Message]:
         await self.http.send_message(channel_id, content, **kwargs)

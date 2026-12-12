@@ -76,6 +76,12 @@ class GrantAdminResult(BaseModel):
     role_name: Optional[str] = None
     detail: Optional[str] = None
 
+class GuildInviteResult(BaseModel):
+    ok: bool
+    already_member: bool = False
+    invite_url: Optional[str] = None
+    detail: Optional[str] = None
+
 # --- Module Configurations ---
 
 class PrefixConfig(BaseModel):

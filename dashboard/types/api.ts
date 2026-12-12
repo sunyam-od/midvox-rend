@@ -331,3 +331,10 @@ export interface GrantAdminResponse {
   role_name: string | null;
   detail: string | null;
 }
+
+export interface GuildInviteResponse {
+  ok: boolean;
+  already_member: boolean;
+  invite_url: string | null;
+  detail: string | null;
+}

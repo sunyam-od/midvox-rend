@@ -24,7 +24,8 @@ import {
   AdminNotification,
   GuildBilling,
   AdminServersResponse,
-  GrantAdminResponse
+  GrantAdminResponse,
+  GuildInviteResponse
 } from "@/types/api";
 
 const BASE_URL = typeof window !== "undefined"
@@ -281,6 +282,25 @@ export const api = {
       );
     }
     return data as GrantAdminResponse;
+  },
+
+  createGuildInvite: async (guildId: string): Promise<GuildInviteResponse> => {
+    const response = await fetch("/api/admin/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ guild_id: guildId }),
+    });
+    const data = (await response.json().catch(() => ({}))) as
+      | GuildInviteResponse
+      | { detail?: string };
+    if (!response.ok) {
+      throw new ApiError(
+        response.status,
+        (data as { detail?: string })?.detail ||
+          "Could not create a join invite",
+      );
+    }
+    return data as GuildInviteResponse;
   },
 
   // Billing
