@@ -1,14 +1,19 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Users } from "lucide-react";
+import { ArrowUpRight, Crown, Sparkles, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isPaidPlan, planById } from "@/lib/plans";
 
 interface ServerCardProps {
   id: string | number;
   name: string;
   iconUrl?: string | null;
   memberCount: number;
+  plan?: string | null;
+  ownerId?: string | null;
+  viewerId?: string | null;
+  isOwnerAccess?: boolean;
   isActive?: boolean;
   className?: string;
 }
@@ -18,10 +23,17 @@ export const ServerCard = ({
   name,
   iconUrl,
   memberCount,
+  plan,
+  ownerId,
+  viewerId,
+  isOwnerAccess = false,
   isActive = true,
   className,
 }: ServerCardProps) => {
   const initial = name.charAt(0).toUpperCase() || "?";
+  const planInfo = planById(plan);
+  const paid = isPaidPlan(plan);
+  const isServerOwner = Boolean(ownerId && viewerId && ownerId === viewerId);
 
   return (
     <div
@@ -67,6 +79,31 @@ export const ServerCard = ({
             <Users className="h-3.5 w-3.5 text-[var(--panel-faint)]" />
             {memberCount.toLocaleString()} members
           </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                paid
+                  ? "border-[var(--panel-accent)] bg-[var(--panel-accent)] text-[#171A12]"
+                  : "border-[var(--panel-line)] bg-[var(--panel-raised)] text-[var(--panel-muted)]",
+              )}
+            >
+              <Sparkles className="h-2.5 w-2.5" />
+              {planInfo.name}
+            </span>
+            {isServerOwner && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-600">
+                <Crown className="h-2.5 w-2.5" />
+                You own this
+              </span>
+            )}
+            {isOwnerAccess && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-600">
+                <Crown className="h-2.5 w-2.5" />
+                Owner access
+              </span>
+            )}
+          </div>
         </div>
       </div>
 

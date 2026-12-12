@@ -13,15 +13,16 @@ export type DashboardAccess = {
   session: Session;
   guilds: DiscordGuildAccess[];
   isAdmin: boolean;
+  isOwner: boolean;
 };
 
 /**
  * Server-side dashboard gate.
  *
- * A signed-in Discord account only counts as a dashboard user when it is on the
- * dashboard admin allowlist or can manage at least one server. Middleware blocks
- * these requests first; this check keeps the pages safe if middleware is ever
- * bypassed or misconfigured.
+ * A signed-in Discord account only counts as a dashboard user when it is the bot
+ * owner, on the dashboard admin allowlist, or can manage at least one server.
+ * Middleware blocks these requests first; this check keeps the pages safe if
+ * middleware is ever bypassed or misconfigured.
  */
 export async function requireDashboardAccess(): Promise<DashboardAccess> {
   const session = await getServerSession(authOptions);
@@ -34,9 +35,10 @@ export async function requireDashboardAccess(): Promise<DashboardAccess> {
   if (!guilds) redirect("/no-access?reason=verify");
 
   const isAdmin = isDashboardAdmin(session.user.id);
-  if (!isAdmin && !guilds.some(canManageGuild)) redirect("/no-access");
+  const isOwner = isBotOwner(session.user.id);
+  if (!isAdmin && !isOwner && !guilds.some(canManageGuild)) redirect("/no-access");
 
-  return { session, guilds, isAdmin };
+  return { session, guilds, isAdmin, isOwner };
 }
 
 /** Owner-only screens for the bot's own Discord, YouTube, and Instagram logins. */

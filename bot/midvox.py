@@ -35,6 +35,11 @@ import jishaku
 import cogs
 
 
+def _optional_channel_id(name: str):
+    value = os.getenv(name, "").strip()
+    return int(value) if value.isdigit() else None
+
+
 os.environ["JISHAKU_NO_DM_TRACEBACK"] = "False"
 os.environ["JISHAKU_HIDE"] = "True"
 os.environ["JISHAKU_NO_UNDERSCORE"] = "True"
@@ -45,10 +50,11 @@ load_dotenv()
 TOKEN = os.getenv("TOKEN")
 
 # --- Configuration ---
-# IMPORTANT: Replace these with your actual channel IDs.
-SERVER_COUNT_CHANNEL_ID = 1419729255977189467  # Replace with your server count channel ID
-USER_COUNT_CHANNEL_ID = 1419729283861184632    # Replace with your user count channel ID
-LOG_CHANNEL_ID = 1396794297386532978 # Replace with the channel ID for join/leave logs
+# Optional deployment-specific channels. Leave unset to disable the matching
+# status/log output; no customer or owner server IDs belong in the source.
+SERVER_COUNT_CHANNEL_ID = _optional_channel_id("SERVER_COUNT_CHANNEL_ID")
+USER_COUNT_CHANNEL_ID = _optional_channel_id("USER_COUNT_CHANNEL_ID")
+LOG_CHANNEL_ID = _optional_channel_id("LOG_CHANNEL_ID")
 
 
 client = midvox()
@@ -65,8 +71,16 @@ async def update_stats():
             servers = len(client.guilds)
             users = sum(guild.member_count for guild in client.guilds if guild.member_count is not None)
 
-            server_channel = client.get_channel(SERVER_COUNT_CHANNEL_ID)
-            user_channel = client.get_channel(USER_COUNT_CHANNEL_ID)
+            server_channel = (
+                client.get_channel(SERVER_COUNT_CHANNEL_ID)
+                if SERVER_COUNT_CHANNEL_ID
+                else None
+            )
+            user_channel = (
+                client.get_channel(USER_COUNT_CHANNEL_ID)
+                if USER_COUNT_CHANNEL_ID
+                else None
+            )
 
             if server_channel:
                 await server_channel.edit(name=f"Servers: {servers}")
@@ -136,13 +150,15 @@ async def on_ready():
             print(f"Error syncing command tree: {e}")
 
     client.loop.create_task(sync_commands())
-    client.loop.create_task(update_stats())
+    if SERVER_COUNT_CHANNEL_ID or USER_COUNT_CHANNEL_ID:
+        client.loop.create_task(update_stats())
 
 
 @client.event
 async def on_guild_join(guild: discord.Guild):
-    # Log when the bot joins a server
-    log_channel = client.get_channel(LOG_CHANNEL_ID)
+    # Log when the bot joins a server, only when the operator configured a log
+    # channel for this deployment.
+    log_channel = client.get_channel(LOG_CHANNEL_ID) if LOG_CHANNEL_ID else None
     if log_channel:
         await log_channel.send(f"{BRAND_NAME} has been added to the server: **{guild.name}** (ID: `{guild.id}`)")
 
@@ -155,6 +171,8 @@ async def on_command_completion(context: commands.Context) -> None:
     split = full_command_name.split("\n")
     executed_command = str(split[0])
     webhook_url = CMD_WEBHOOK_URL
+    if not webhook_url:
+        return
     async with aiohttp.ClientSession() as session:
         webhook = discord.Webhook.from_url(webhook_url, session=session)
 
@@ -359,6 +377,12 @@ keep_alive()
 
 # --- Main Bot Execution ---
 async def main():
+    if not OWNER_IDS:
+        raise SystemExit(
+            "OWNER_IDS is required. Set at least one Discord user ID before "
+            "starting MidVox."
+        )
+
     async with client:
         os.system("clear")
         await client.load_extension("jishaku")
@@ -372,7 +396,13 @@ async def main():
                 client.mongo = mongo
                 client.mongo_status = "connected"
                 client.mongo_error_type = None
+                names = mongo.database_names
                 print("\033[32m◈ MongoDB: Connected\033[0m")
+                print(
+                    "\033[32m◈ Storage: guild="
+                    f"{names['guild']} · user={names['user']} · system={names['system']}"
+                    "\033[0m"
+                )
 
                 # MongoDB is canonical. Restore the temporary runtime files
                 # before loading cogs so every guild keeps its own settings.

@@ -26,6 +26,7 @@ import os
 import discord
 
 from utils.automod import AUTOMOD_EVENTS, normalize_punishment
+from utils.plans import normalize_plan_id, PlanLimitError
 
 if TYPE_CHECKING:
     from core.midvox import midvox
@@ -38,14 +39,28 @@ async def list_guilds(bot: "midvox" = Depends(get_bot)):
     """
     Lists detailed information about all guilds the bot is currently in.
     """
+    plans = {}
+    mongo = getattr(bot, "mongo", None)
+    if mongo is not None:
+        try:
+            plans = {
+                str(doc.get("_id")): normalize_plan_id(doc.get("plan"))
+                async for doc in mongo.guild_plans.find({})
+            }
+        except Exception:
+            plans = {}
+
     guilds_list = []
     for guild in bot.guilds:
+        joined_at = getattr(getattr(guild, "me", None), "joined_at", None)
         guilds_list.append(GuildSummary(
             id=str(guild.id),
             name=guild.name,
             icon_url=str(guild.icon.url) if guild.icon else None,
             owner_id=str(guild.owner_id),
-            member_count=guild.member_count or 0
+            member_count=guild.member_count or 0,
+            plan=plans.get(str(guild.id), "free"),
+            joined_at=joined_at.isoformat() if joined_at else None,
         ))
     return guilds_list
 
@@ -58,6 +73,15 @@ async def get_guild_details(guild_id: int, bot: "midvox" = Depends(get_bot)):
     if not guild:
         raise HTTPException(status_code=404, detail="Guild not found")
 
+    plan = "free"
+    mongo = getattr(bot, "mongo", None)
+    if mongo is not None:
+        try:
+            doc = await mongo.guild_plans.find_one({"_id": str(guild_id)})
+            plan = normalize_plan_id((doc or {}).get("plan"))
+        except Exception:
+            plan = "free"
+
     return GuildDetails(
         id=str(guild.id),
         name=guild.name,
@@ -65,7 +89,8 @@ async def get_guild_details(guild_id: int, bot: "midvox" = Depends(get_bot)):
         owner_id=str(guild.owner_id),
         member_count=guild.member_count or 0,
         role_count=len(guild.roles),
-        channel_count=len(guild.channels)
+        channel_count=len(guild.channels),
+        plan=plan,
     )
 
 @router.get("/{guild_id}/prefix", response_model=PrefixConfig, summary="Get guild prefix", description="Retrieves the custom command prefix configured for the guild.")
@@ -1749,7 +1774,10 @@ async def patch_guild_instadl(guild_id: int, data: InstaDLUpdate, bot: "midvox" 
             cid = int(payload["add_channel"])
         except (TypeError, ValueError):
             raise HTTPException(status_code=422, detail="Invalid channel id")
-        await cog.add_channel(guild_id, cid)
+        try:
+            await cog.add_channel(guild_id, cid)
+        except PlanLimitError as error:
+            raise HTTPException(status_code=403, detail=str(error))
 
     if payload.get("remove_channel"):
         try:

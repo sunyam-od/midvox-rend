@@ -11,6 +11,8 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
+  CreditCard,
+  Crown,
   Download,
   LayoutDashboard,
   Layers3,
@@ -31,7 +33,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { signIn, signOut, useSession } from "next-auth/react";
-import { cn, isAdmin } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { BRAND_NAME } from "@/lib/brand";
 
@@ -56,10 +58,10 @@ function isNavGroup(entry: SidebarEntry): entry is NavGroup {
 
 export default function DashboardShell({
   children,
-  dashboardAdmin = false,
+  botOwner = false,
 }: {
   children: React.ReactNode;
-  dashboardAdmin?: boolean;
+  botOwner?: boolean;
 }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
@@ -257,12 +259,14 @@ export default function DashboardShell({
           ],
         },
         { name: "Server settings", href: `/dashboard/guild/${currentGuildId}/settings`, icon: Settings },
+        { name: "Plan & usage", href: "/dashboard/billing", icon: CreditCard },
         { name: "All servers", href: "/dashboard/guilds", icon: Server },
       ]
     : [
         { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
         { name: "Servers", href: "/dashboard/guilds", icon: Server },
-        ...(dashboardAdmin || isAdmin(session?.user?.id)
+        { name: "Billing", href: "/dashboard/billing", icon: CreditCard },
+        ...(botOwner
           ? [{ name: "Admin panel", href: "/dashboard/admin", icon: Shield }]
           : []),
       ];
@@ -281,9 +285,11 @@ export default function DashboardShell({
     ? "Server"
     : pathname === "/dashboard/guilds"
       ? "Servers"
-      : pathname.startsWith("/dashboard/admin")
-        ? "Admin"
-        : "Overview";
+      : pathname.startsWith("/dashboard/billing")
+        ? "Billing"
+        : pathname.startsWith("/dashboard/admin")
+          ? "Admin"
+          : "Overview";
 
   const firstName = session?.user?.name?.split(" ")[0] || "Account";
 
@@ -617,6 +623,12 @@ export default function DashboardShell({
                       <p className="mt-0.5 truncate text-[13px] font-semibold text-[var(--panel-ink)]">
                         {session?.user?.name || "Account"}
                       </p>
+                      {botOwner && (
+                        <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-600">
+                          <Crown className="h-2.5 w-2.5" />
+                          Bot owner
+                        </span>
+                      )}
                     </div>
 
                     <div className="my-1 border-t border-[var(--panel-line)]" />

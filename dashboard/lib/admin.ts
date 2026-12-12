@@ -1,15 +1,15 @@
 /**
- * Server-side dashboard administrator check.
+ * Server-side dashboard administrator allowlist.
  *
- * `NEXT_PUBLIC_ADMIN_IDS` is kept as a fallback for existing deployments, but
- * private `ADMIN_IDS` and `OWNER_IDS` take part too so the allowlist does not
- * have to be shipped in the browser bundle.
+ * Only private server-side variables are read here. `NEXT_PUBLIC_ADMIN_IDS` is
+ * deliberately unsupported so administrator IDs are never shipped in the
+ * browser bundle.
  */
 export function isDashboardAdmin(userId?: string | null): boolean {
   if (!userId) return false;
 
   const ids = new Set(
-    [process.env.ADMIN_IDS, process.env.NEXT_PUBLIC_ADMIN_IDS, process.env.OWNER_IDS]
+    [process.env.ADMIN_IDS, process.env.OWNER_IDS]
       .flatMap((value) => (value || "").match(/\d{17,20}/g) || []),
   );
 
@@ -17,9 +17,10 @@ export function isDashboardAdmin(userId?: string | null): boolean {
 }
 
 /**
- * Bot owner check for the owner-only login screens. This intentionally does not
- * fall back to NEXT_PUBLIC_ADMIN_IDS: those routes control the bot's own
- * Discord, YouTube, and Instagram sessions.
+ * Bot owner check for the admin panel and the bot's own account screens.
+ *
+ * `OWNER_IDS` is the only accepted source. A dashboard administrator cannot
+ * inherit owner access.
  */
 export function isBotOwner(userId?: string | null): boolean {
   if (!userId) return false;

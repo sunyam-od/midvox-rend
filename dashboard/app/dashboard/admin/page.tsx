@@ -1,22 +1,10 @@
 import React from "react";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
-import { redirect } from "next/navigation";
-import { isDashboardAdmin } from "@/lib/admin";
-import { Shield, Users, Server, Activity, Database, Cpu, Globe, Lock, Settings } from "lucide-react";
-
+import { requireBotOwner } from "@/lib/dashboard-access";
 import { AdminContent } from "@/components/dashboard/admin-content";
 
 export default async function AdminPage() {
-  const session = await getServerSession(authOptions);
-
-  // Server-side protection
-  if (!session || !isDashboardAdmin(session.user?.id)) {
-    redirect("/dashboard");
-  }
-
-  const owners: string[] = (process.env.OWNER_IDS || "").match(/\d{17,20}/g) || [];
-  return <AdminContent canManageOwnerLogins={owners.includes(session.user?.id || "")} />;
+  await requireBotOwner();
+  return <AdminContent canManageOwnerLogins />;
 }
 
 

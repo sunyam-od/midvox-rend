@@ -17,21 +17,24 @@ export interface BotStatus {
 }
 
 export interface GuildSummary {
-  id: number;
+  id: string;
   name: string;
   icon_url: string | null;
-  owner_id: number;
+  owner_id: string;
   member_count: number;
+  plan?: string;
+  joined_at?: string | null;
 }
 
 export interface GuildDetails {
-  id: number;
+  id: string;
   name: string;
   icon: string | null;
-  owner_id: number;
+  owner_id: string;
   member_count: number;
   role_count: number;
   channel_count: number;
+  plan?: string;
 }
 
 export interface PrefixConfig {
@@ -278,4 +281,43 @@ export interface AdminConfigUpdate {
 
 export interface AdminNotification {
   global_notification: string | null;
+}
+
+// --- Commercial / billing ---
+
+export interface GuildBilling {
+  guild_id: string;
+  plan: string;
+  plan_name: string;
+  price_monthly: number;
+  status: string;
+  source: string;
+  downloads_today: number;
+  downloads_limit: number;
+  downloads_remaining: number | null;
+  channels_limit: number;
+  best_quality: boolean;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+  current_period_end: string | null;
+  updated_at: string | null;
+}
+
+export interface AdminServer {
+  id: string;
+  name: string;
+  icon_url: string | null;
+  owner_id: string;
+  member_count: number;
+  plan: string;
+  downloads_today: number;
+  joined_at: string | null;
+  is_premium: boolean;
+}
+
+export interface AdminServersResponse {
+  servers: AdminServer[];
+  total_servers: number;
+  total_members: number;
+  premium_servers: number;
 }

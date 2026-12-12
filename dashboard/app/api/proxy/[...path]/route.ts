@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { isDashboardAdmin } from "@/lib/admin";
+import { isBotOwner } from "@/lib/admin";
 import {
   canManageGuild,
   canManageRoles,
@@ -49,6 +49,9 @@ type RouteInfo =
   | { kind: "bot" }
   | { kind: "adminNotification" }
   | { kind: "admin" }
+  | { kind: "billingPlans" }
+  | { kind: "billingServers" }
+  | { kind: "billingGuild"; guildId: string }
   | { kind: "guildList" }
   | { kind: "guild"; guildId: string; module?: string; sub?: string };
 
@@ -150,6 +153,16 @@ function parseRoute(routePath: string): RouteInfo | null {
   }
   if (path === "/admin/stats" || path === "/admin/config") {
     return { kind: "admin" };
+  }
+  if (path === "/billing/plans") {
+    return { kind: "billingPlans" };
+  }
+  if (path === "/billing/servers") {
+    return { kind: "billingServers" };
+  }
+  const billingMatch = path.match(/^\/billing\/guild\/(\d+)$/);
+  if (billingMatch) {
+    return { kind: "billingGuild", guildId: billingMatch[1] };
   }
   if (path === "/guilds") {
     return { kind: "guildList" };
@@ -290,32 +303,53 @@ async function proxy(
     bodyJson = parsedBody.json;
   }
 
-  if (route.kind === "admin" && !isDashboardAdmin(token.sub)) {
-    return jsonError("Administrator access required", 403);
+  const ownerBypass = isBotOwner(token.sub);
+
+  if (
+    (route.kind === "admin" ||
+      route.kind === "billingServers" ||
+      (!isRead && route.kind === "billingGuild")) &&
+    !ownerBypass
+  ) {
+    return jsonError("Bot owner access required", 403);
   }
 
   let guildList: Awaited<ReturnType<typeof fetchUserGuilds>> | undefined;
 
-  if (route.kind === "guildList" || route.kind === "guild") {
+  const needsGuildList =
+    route.kind === "guildList" ||
+    route.kind === "guild" ||
+    (route.kind === "billingGuild" && isRead);
+
+  if (needsGuildList) {
     guildList = await fetchUserGuilds(accessToken);
     if (!guildList) {
       return jsonError("Discord session expired. Sign in again", 401);
     }
   }
 
+  if (route.kind === "billingGuild" && isRead && !ownerBypass) {
+    const guild = guildList?.find((item) => item.id === route.guildId);
+    if (!guild || !canManageGuild(guild)) {
+      return jsonError("You need Manage Server permission for this guild", 403);
+    }
+  }
+
   if (route.kind === "guild") {
     const guild = guildList?.find((item) => item.id === route.guildId);
-    if (!guild) {
-      return jsonError("Guild not found or you do not have access", 404);
-    }
-    if (!canManageGuild(guild)) {
-      return jsonError("You need Manage Server permission for this guild", 403);
+    if (!ownerBypass) {
+      if (!guild) {
+        return jsonError("Guild not found or you do not have access", 404);
+      }
+      if (!canManageGuild(guild)) {
+        return jsonError("You need Manage Server permission for this guild", 403);
+      }
     }
 
     const roleMutation =
       !isRead && route.module === "roles";
     if (roleMutation) {
-      if (!canManageRoles(guild)) {
+      if (!ownerBypass && (!guild || !canManageRoles(guild))) {
         return jsonError("You need Manage Roles permission for this guild", 403);
       }
 
@@ -335,7 +369,11 @@ async function proxy(
       const grantsAdministrator =
         (bodyJson as any)?.preset === "all" ||
         requestedPermissions.includes("administrator");
-      if (grantsAdministrator && !isGuildAdministrator(guild)) {
+      if (
+        grantsAdministrator &&
+        !ownerBypass &&
+        (!guild || !isGuildAdministrator(guild))
+      ) {
         return jsonError(
           "Only the server owner or an administrator can grant Administrator permission",
           403,
@@ -377,7 +415,7 @@ async function proxy(
 
     if (route.kind === "guildList" && response.ok) {
       const data: unknown = await response.json();
-      if (Array.isArray(data)) {
+      if (Array.isArray(data) && !ownerBypass) {
         const manageable = new Set(
           (guildList || []).filter(canManageGuild).map((guild) => guild.id),
         );

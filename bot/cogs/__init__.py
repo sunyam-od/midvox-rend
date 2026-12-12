@@ -71,6 +71,7 @@ from .commands.image import ImageCommands
 from .commands.youtube import Youtube
 from .commands.antispamplus import AntiSpamPlus
 from .commands.insta_downloader import InstaDownloader
+from .commands.premium import Premium
 from .commands.securitysuite import SecuritySuite
 #____________ Events _____________
 
@@ -242,6 +243,7 @@ async def setup(bot: midvox):
   await bot.add_cog(Youtube(bot))
   await bot.add_cog(AntiSpamPlus(bot))
   await bot.add_cog(InstaDownloader(bot))
+  await bot.add_cog(Premium(bot))
   await bot.add_cog(SecuritySuite(bot))
 
   await bot.add_cog(_antinuke(bot))

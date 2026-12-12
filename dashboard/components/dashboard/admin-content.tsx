@@ -1,26 +1,30 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Activity,
   ArrowUpRight,
+  Crown,
   Cpu,
   Database,
   Globe,
   Instagram,
   Lock,
   RefreshCw,
+  Search,
   Server,
   Settings,
   Shield,
+  Sparkles,
   Users,
   Youtube,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
-import { AdminStats, AdminConfig } from "@/types/api";
+import { AdminStats, AdminConfig, AdminServersResponse } from "@/types/api";
+import { PLANS, isPaidPlan, planById } from "@/lib/plans";
 import { toast } from "sonner";
 
 type OwnerLogin = {
@@ -62,6 +66,9 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notification, setNotification] = useState("");
+  const [serverData, setServerData] = useState<AdminServersResponse | null>(null);
+  const [serverQuery, setServerQuery] = useState("");
+  const [planBusy, setPlanBusy] = useState<string | null>(null);
 
   const fetchData = async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -79,6 +86,12 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+
+    try {
+      setServerData(await api.getAdminServers());
+    } catch (err) {
+      console.error("Failed to fetch server overview:", err);
     }
   };
 
@@ -116,6 +129,46 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
     }
   };
 
+  const changePlan = async (guildId: string, plan: string) => {
+    setPlanBusy(guildId);
+    try {
+      const updated = await api.updateGuildBilling(guildId, { plan });
+      setServerData((current) => {
+        if (!current) return current;
+        const servers = current.servers.map((server) =>
+          server.id === guildId
+            ? {
+                ...server,
+                plan: updated.plan,
+                is_premium: isPaidPlan(updated.plan),
+              }
+            : server,
+        );
+        return {
+          ...current,
+          servers,
+          premium_servers: servers.filter((server) => isPaidPlan(server.plan))
+            .length,
+        };
+      });
+      toast.success(`Plan set to ${planById(updated.plan).name}`);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not update the plan");
+    } finally {
+      setPlanBusy(null);
+    }
+  };
+
+  const filteredServers = useMemo(() => {
+    const rows = serverData?.servers || [];
+    const query = serverQuery.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter(
+      (server) =>
+        server.name.toLowerCase().includes(query) || server.id.includes(query),
+    );
+  }, [serverData, serverQuery]);
+
   if (loading) {
     return (
       <div className="flex min-h-[400px] flex-col items-center justify-center gap-3">
@@ -144,7 +197,7 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
             Admin panel
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm text-[var(--panel-muted)]">
-            Bot health, owner logins, and global announcements. Only MidVox administrators can see this page.
+            Bot health, owner logins, and global announcements. Only the bot owner can see this page.
           </p>
         </div>
 
@@ -346,6 +399,168 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
           </div>
         </section>
       </div>
+
+      <section aria-labelledby="servers-heading" className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2
+              id="servers-heading"
+              className="flex items-center gap-2 text-[15px] font-semibold text-[var(--panel-ink)]"
+            >
+              <Server className="h-4 w-4 text-[var(--panel-accent-deep)]" />
+              Every server
+            </h2>
+            <p className="mt-1 text-xs text-[var(--panel-muted)]">
+              Member counts, daily usage, and plan control for every server the
+              bot is in. You can open any server from here.
+            </p>
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--panel-faint)]" />
+            <input
+              type="search"
+              value={serverQuery}
+              onChange={(event) => setServerQuery(event.target.value)}
+              placeholder="Search servers"
+              aria-label="Search servers"
+              className="h-10 w-full rounded-full border border-[var(--panel-line)] bg-[var(--panel-paper)] pl-9 pr-3 text-[13px] text-[var(--panel-ink)] outline-none transition-colors placeholder:text-[var(--panel-faint)] focus:border-[var(--panel-accent)]"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="panel-surface rounded-2xl p-4">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--panel-muted)]">
+              <Server className="h-3.5 w-3.5" /> Servers
+            </p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums text-[var(--panel-ink)]">
+              {(serverData?.total_servers || 0).toLocaleString()}
+            </p>
+          </div>
+          <div className="panel-surface rounded-2xl p-4">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--panel-muted)]">
+              <Users className="h-3.5 w-3.5" /> Members reached
+            </p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums text-[var(--panel-ink)]">
+              {(serverData?.total_members || 0).toLocaleString()}
+            </p>
+          </div>
+          <div className="panel-surface rounded-2xl p-4">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--panel-muted)]">
+              <Crown className="h-3.5 w-3.5" /> Paid servers
+            </p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums text-[var(--panel-ink)]">
+              {(serverData?.premium_servers || 0).toLocaleString()}
+            </p>
+          </div>
+        </div>
+
+        <div className="panel-surface overflow-hidden rounded-2xl">
+          {filteredServers.length === 0 ? (
+            <p className="px-5 py-8 text-center text-sm text-[var(--panel-muted)]">
+              {serverData?.servers.length
+                ? "No server matches that search."
+                : "No servers to show yet."}
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--panel-line)] text-[11px] uppercase tracking-wide text-[var(--panel-faint)]">
+                    <th className="px-5 py-3 font-semibold">Server</th>
+                    <th className="px-3 py-3 font-semibold">Members</th>
+                    <th className="px-3 py-3 font-semibold">Today</th>
+                    <th className="px-3 py-3 font-semibold">Plan</th>
+                    <th className="px-5 py-3 text-right font-semibold">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--panel-line)]">
+                  {filteredServers.map((server) => {
+                    const paid = isPaidPlan(server.plan);
+                    return (
+                      <tr
+                        key={server.id}
+                        className="transition-colors hover:bg-[var(--panel-raised)]"
+                      >
+                        <td className="px-5 py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={cn(
+                                "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-[13px] font-bold",
+                                paid
+                                  ? "border-[var(--panel-accent)] bg-[var(--panel-accent)]/25 text-[var(--panel-accent-deep)]"
+                                  : "border-[var(--panel-line)] bg-[var(--panel-raised)] text-[var(--panel-muted)]",
+                              )}
+                            >
+                              {server.name.charAt(0).toUpperCase()}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-[13px] font-semibold text-[var(--panel-ink)]">
+                                {server.name}
+                              </p>
+                              <p className="mt-0.5 font-mono text-[10px] text-[var(--panel-faint)]">
+                                {server.id}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-[13px] tabular-nums text-[var(--panel-muted)]">
+                          {server.member_count.toLocaleString()}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-[13px] tabular-nums text-[var(--panel-muted)]">
+                          {server.downloads_today.toLocaleString()}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                              paid
+                                ? "border-[var(--panel-accent)] bg-[var(--panel-accent)]/25 text-[var(--panel-accent-deep)]"
+                                : "border-[var(--panel-line)] bg-[var(--panel-raised)] text-[var(--panel-muted)]",
+                            )}
+                          >
+                            {paid ? (
+                              <Sparkles className="h-2.5 w-2.5" />
+                            ) : null}
+                            {planById(server.plan).name}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3">
+                          <div className="flex items-center justify-end gap-2">
+                            <select
+                              value={planById(server.plan).id}
+                              onChange={(event) =>
+                                changePlan(server.id, event.target.value)
+                              }
+                              disabled={planBusy === server.id}
+                              aria-label={`Plan for ${server.name}`}
+                              className="h-8 rounded-full border border-[var(--panel-line)] bg-[var(--panel-paper)] px-2.5 text-[11px] font-semibold text-[var(--panel-ink)] outline-none focus:border-[var(--panel-accent)] disabled:opacity-60"
+                            >
+                              {PLANS.map((plan) => (
+                                <option key={plan.id} value={plan.id}>
+                                  {plan.name}
+                                </option>
+                              ))}
+                            </select>
+                            <Link
+                              href={`/dashboard/guild/${server.id}`}
+                              className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--panel-line)] bg-[var(--panel-raised)] px-3 text-[11px] font-semibold text-[var(--panel-muted)] transition-colors hover:border-[var(--panel-accent)] hover:text-[var(--panel-ink)]"
+                            >
+                              Open
+                              <ArrowUpRight className="h-3 w-3" />
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

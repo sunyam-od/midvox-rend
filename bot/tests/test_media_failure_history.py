@@ -20,7 +20,15 @@ class FailureHistoryTests(unittest.IsolatedAsyncioTestCase):
         return SimpleNamespace(mongo=mongo, _failed_downloads=set(), _pending_downloads=set(),
                                _recent_posts={}, _duplicate_window=120,
                                _download_lock=asyncio.Lock(),
+                               _last_failure_reason="", _active_status_id=None,
+                               _status_label="Downloading",
                                _send_status=AsyncMock(return_value=None),
+                               _consume_download=AsyncMock(return_value=(True, {
+                                   "plan": "free",
+                                   "limits": {"downloads_per_day": 30},
+                                   "downloads": 0,
+                               })),
+                               _send_plan_limit=AsyncMock(return_value=None),
                                _download_and_send_inner=AsyncMock(return_value=False))
 
     def message(self):

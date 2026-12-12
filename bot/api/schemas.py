@@ -27,6 +27,8 @@ class GuildSummary(BaseModel):
     icon_url: Optional[str]
     owner_id: str
     member_count: int
+    plan: str = "free"
+    joined_at: Optional[str] = None
 
 class GuildDetails(BaseModel):
     id: str
@@ -36,6 +38,7 @@ class GuildDetails(BaseModel):
     member_count: int
     role_count: int
     channel_count: int
+    plan: str = "free"
 
 class DiscordChannel(BaseModel):
     id: str
@@ -397,3 +400,68 @@ class InstaDLUpdate(BaseModel):
     delete_original: Optional[bool] = None
     add_channel: Optional[str] = None
     remove_channel: Optional[str] = None
+
+# --- Commercial / Billing Schemas ---
+
+class PlanInfo(BaseModel):
+    id: str
+    name: str
+    price_monthly: int = 0
+    tagline: str = ""
+    downloads_per_day: int = 0
+    channels: int = 0
+    best_quality: bool = False
+    support: str = ""
+    features: List[str] = []
+
+class GuildBilling(BaseModel):
+    guild_id: str
+    plan: str = "free"
+    plan_name: str = "Free"
+    price_monthly: int = 0
+    status: str = "active"
+    source: str = "free"
+    downloads_today: int = 0
+    downloads_limit: int = 0
+    downloads_remaining: Optional[int] = None
+    channels_limit: int = 0
+    best_quality: bool = False
+    stripe_customer_id: Optional[str] = None
+    stripe_subscription_id: Optional[str] = None
+    current_period_end: Optional[str] = None
+    updated_at: Optional[str] = None
+
+class BillingUpdate(BaseModel):
+    plan: str
+    status: Optional[str] = "active"
+    source: Optional[str] = "manual"
+    current_period_end: Optional[str] = None
+    updated_by: Optional[str] = None
+    note: Optional[str] = None
+
+class StripeBillingEvent(BaseModel):
+    event_id: str
+    event_type: str = "unknown"
+    guild_id: str
+    plan: str = "free"
+    status: str = "active"
+    customer_id: Optional[str] = None
+    subscription_id: Optional[str] = None
+    current_period_end: Optional[str] = None
+
+class AdminServerSummary(BaseModel):
+    id: str
+    name: str
+    icon_url: Optional[str] = None
+    owner_id: str
+    member_count: int = 0
+    plan: str = "free"
+    downloads_today: int = 0
+    joined_at: Optional[str] = None
+    is_premium: bool = False
+
+class AdminServersResponse(BaseModel):
+    servers: List[AdminServerSummary]
+    total_servers: int
+    total_members: int
+    premium_servers: int

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CircleAlert, FileCheck2, Gauge, ShieldCheck, UserCheck, Wrench } from "lucide-react";
+import { CircleAlert, CreditCard, FileCheck2, Gauge, ShieldCheck, UserCheck, Wrench } from "lucide-react";
 import { LegalPage } from "@/components/public/legal-page";
 import { BRAND_NAME } from "@/lib/brand";
 
@@ -14,7 +14,7 @@ export default function TermsPage() {
       eyebrow="Terms"
       title="Terms of service"
       intro={`These terms cover your use of the ${BRAND_NAME} bot and dashboard. By adding the bot or signing in, you agree to them.`}
-      updated="15 November 2026"
+      updated="12 December 2026"
       sections={[
         {
           title: "Using the service",
@@ -36,8 +36,18 @@ export default function TermsPage() {
           title: "Dashboard access",
           icon: UserCheck,
           body: [
-            "Dashboard access is limited to accounts on the administrator allowlist and to people who can manage at least one server. Server pages are checked again against your Discord permissions.",
+            "Dashboard access is limited to the bot owner, accounts on the private administrator allowlist, and people who can manage at least one server. Server pages are checked again against your Discord permissions. The admin panel and account-login screens remain owner-only.",
             "Keep your Discord account secure. Actions taken through your signed-in session are treated as your actions. Bot-owner screens are restricted to the bot owner and must not be shared.",
+          ],
+        },
+        {
+          title: "Plans and billing",
+          icon: CreditCard,
+          body: [
+            `Some features have plan limits. The current plans, prices, and limits are listed on the pricing page. Paid plans renew automatically each month until cancelled.`,
+            "Payments are processed by Stripe. By subscribing, you authorise recurring charges to your chosen payment method. Prices are shown in US dollars and may exclude taxes that apply where you live.",
+            "You can cancel or change a plan at any time from the dashboard billing page. Cancelling stops future renewals; access to the paid limits continues until the end of the period you already paid for. See the refund policy for details.",
+            "If a payment fails, the server may return to the free plan until the balance is settled. We may adjust limits or prices with reasonable notice before your next renewal.",
           ],
         },
         {

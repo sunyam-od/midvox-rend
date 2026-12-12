@@ -14,7 +14,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from utils.config import *
 
 
-from api.routes import bot, guilds, admin
+from api.routes import bot, guilds, admin, billing
 from api.dependencies import verify_api_key, limiter, get_bot
 from api.db_manager import db_manager
 
@@ -246,6 +246,7 @@ def create_app() -> FastAPI:
     app.include_router(bot.router, prefix="/api/v1/bot", tags=["Bot"], dependencies=[Depends(verify_api_key)])
     app.include_router(guilds.router, prefix="/api/v1/guilds", tags=["Guilds"], dependencies=[Depends(verify_api_key)])
     app.include_router(admin.router, prefix="/api/v1/admin", tags=["Admin"], dependencies=[Depends(verify_api_key)])
+    app.include_router(billing.router, prefix="/api/v1/billing", tags=["Billing"], dependencies=[Depends(verify_api_key)])
 
     @app.get("/", summary="API Root", description="Returns basic API information and online status.")
     async def root():

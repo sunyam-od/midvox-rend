@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Server, ShieldAlert } from "lucide-react";
+import { Crown, Plus, Server, ShieldAlert } from "lucide-react";
 import { canManageGuild } from "@/lib/discord-access";
 import { requireDashboardAccess } from "@/lib/dashboard-access";
 import { api } from "@/lib/api";
@@ -13,7 +13,7 @@ type GuildsPageProps = {
 };
 
 export default async function GuildsPage({ searchParams }: GuildsPageProps) {
-  const { guilds: discordGuilds } = await requireDashboardAccess();
+  const { guilds: discordGuilds, isOwner, session } = await requireDashboardAccess();
 
   let guilds: GuildSummary[] = [];
   let error = "";
@@ -22,11 +22,12 @@ export default async function GuildsPage({ searchParams }: GuildsPageProps) {
     discordGuilds.filter(canManageGuild).map((guild) => guild.id),
   );
 
-  if (manageable.size > 0) {
+  if (isOwner || manageable.size > 0) {
     try {
-      guilds = (await api.listGuilds()).filter((guild) =>
-        manageable.has(String(guild.id)),
-      );
+      const allGuilds = await api.listGuilds();
+      guilds = isOwner
+        ? [...allGuilds].sort((a, b) => b.member_count - a.member_count)
+        : allGuilds.filter((guild) => manageable.has(String(guild.id)));
     } catch (err: any) {
       console.error("Failed to fetch guilds:", err);
       error = err?.message || "We could not load your servers just now.";
@@ -37,12 +38,24 @@ export default async function GuildsPage({ searchParams }: GuildsPageProps) {
     <div className="space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-[var(--panel-accent-deep)]">Servers</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--panel-ink)] sm:text-[28px]">
-            Your servers
+          <p className="text-xs font-medium text-[var(--panel-accent-deep)]">
+            Servers
+          </p>
+          <h1 className="mt-1 flex items-center gap-2 text-2xl font-semibold tracking-tight text-[var(--panel-ink)] sm:text-[28px]">
+            {isOwner ? "All servers" : "Your servers"}
+            {isOwner && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-amber-600">
+                <Crown className="h-3 w-3" />
+                Owner view
+              </span>
+            )}
           </h1>
           <p className="mt-1.5 text-sm text-[var(--panel-muted)]">
-            Choose a server where you have Manage Server or Administrator permission.
+            {isOwner
+              ? `${guilds.length.toLocaleString()} servers · ${guilds
+                  .reduce((total, guild) => total + (guild.member_count || 0), 0)
+                  .toLocaleString()} members reached. You can open any server.`
+              : "Choose a server where you have Manage Server or Administrator permission."}
           </p>
         </div>
 
@@ -115,6 +128,12 @@ export default async function GuildsPage({ searchParams }: GuildsPageProps) {
               name={guild.name}
               iconUrl={guild.icon_url}
               memberCount={guild.member_count}
+              plan={guild.plan}
+              ownerId={guild.owner_id}
+              viewerId={session?.user?.id}
+              isOwnerAccess={
+                isOwner && !manageable.has(String(guild.id))
+              }
             />
           ))}
         </div>

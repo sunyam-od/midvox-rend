@@ -21,7 +21,9 @@ import {
   AdminStats,
   AdminConfig,
   AdminConfigUpdate,
-  AdminNotification
+  AdminNotification,
+  GuildBilling,
+  AdminServersResponse
 } from "@/types/api";
 
 const BASE_URL = typeof window !== "undefined"
@@ -257,4 +259,17 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+
+  // Billing
+  getGuildBilling: (guildId: string) =>
+    request<GuildBilling>(`/billing/guild/${guildId}`),
+  updateGuildBilling: (
+    guildId: string,
+    data: { plan: string; status?: string; note?: string },
+  ) =>
+    request<GuildBilling>(`/billing/guild/${guildId}`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  getAdminServers: () => request<AdminServersResponse>("/billing/servers"),
 };

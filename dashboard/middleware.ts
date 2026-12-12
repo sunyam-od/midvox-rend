@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { isDashboardAdmin } from "@/lib/admin";
+import { isBotOwner, isDashboardAdmin } from "@/lib/admin";
 import {
   canManageGuild,
   fetchUserGuilds,
@@ -10,7 +10,7 @@ import {
 const CACHE_TTL_MS = 30_000;
 const CACHE_LIMIT = 100;
 
-/** Screens that control the bot's own accounts, not a customer server. */
+/** Screens that control the bot itself, not a customer server. */
 const OWNER_ONLY_PATH =
   /^\/dashboard\/(?:admin|discord-login|instagram-login|youtube-login)(?:\/|$)/;
 
@@ -63,30 +63,33 @@ export async function middleware(req: NextRequest) {
   }
 
   const dashboardAdmin = isDashboardAdmin(token.sub);
+  const botOwner = isBotOwner(token.sub);
   const { pathname } = req.nextUrl;
 
-  // Only dashboard administrators and bot owners may open owner-only screens.
-  if (OWNER_ONLY_PATH.test(pathname) && !dashboardAdmin) {
+  // The admin panel and account-login screens belong to the bot owner only.
+  // Dashboard administrators do not inherit these controls.
+  if (OWNER_ONLY_PATH.test(pathname) && !botOwner) {
     return NextResponse.redirect(new URL("/dashboard", req.url));
   }
 
   const guildMatch = pathname.match(/^\/dashboard\/guild\/(\d+)(?:\/|$)/);
 
-  // Every dashboard route needs an access check. Administrators skip the
-  // guild-list requirement, but guild pages are still checked individually below.
+  // Every dashboard route needs an access check. Allowlisted administrators
+  // and bot owners skip the guild-list requirement, but guild pages are still
+  // checked individually below.
   let guilds: DiscordGuildAccess[] | null = null;
-  if (!dashboardAdmin || guildMatch) {
+  if ((!dashboardAdmin && !botOwner) || (guildMatch && !botOwner)) {
     guilds = await guildsFor(accessToken);
     if (!guilds) {
       return NextResponse.redirect(new URL("/no-access?reason=verify", req.url));
     }
   }
 
-  if (!dashboardAdmin && !guilds?.some(canManageGuild)) {
+  if (!dashboardAdmin && !botOwner && !guilds?.some(canManageGuild)) {
     return NextResponse.redirect(new URL("/no-access", req.url));
   }
 
-  if (guildMatch) {
+  if (guildMatch && !botOwner) {
     const guild = guilds?.find((item) => item.id === guildMatch[1]);
     if (!guild || !canManageGuild(guild)) {
       return NextResponse.redirect(

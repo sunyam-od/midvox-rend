@@ -15,10 +15,13 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { requireDashboardAccess } from "@/lib/dashboard-access";
+import { canManageGuild } from "@/lib/discord-access";
 import { MetricCard } from "@/components/dashboard/metric-card";
+import { planById } from "@/lib/plans";
+import type { GuildSummary } from "@/types/api";
 
 export default async function DashboardPage() {
-  await requireDashboardAccess();
+  const { guilds: discordGuilds, isOwner } = await requireDashboardAccess();
 
   let botInfo;
   let error = null;
@@ -58,6 +61,22 @@ export default async function DashboardPage() {
       icon: BookOpen,
     },
   ];
+
+  const manageable = new Set(
+    discordGuilds.filter(canManageGuild).map((guild) => guild.id),
+  );
+  let topServers: GuildSummary[] = [];
+  try {
+    const allGuilds = await api.listGuilds();
+    topServers = (isOwner
+      ? allGuilds
+      : allGuilds.filter((guild) => manageable.has(String(guild.id)))
+    )
+      .sort((a, b) => b.member_count - a.member_count)
+      .slice(0, 6);
+  } catch {
+    topServers = [];
+  }
 
   return (
     <div className="space-y-6">
@@ -193,6 +212,61 @@ export default async function DashboardPage() {
           </p>
         </section>
       </div>
+
+      <section className="panel-surface overflow-hidden rounded-2xl">
+        <div className="flex flex-col gap-2 border-b border-[var(--panel-line)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div>
+            <h2 className="text-[15px] font-semibold text-[var(--panel-ink)]">
+              Members per server
+            </h2>
+            <p className="mt-1 text-xs text-[var(--panel-muted)]">
+              {isOwner
+                ? "Every server the bot is in, largest first."
+                : "Your largest servers, largest first."}
+            </p>
+          </div>
+          <Link
+            href="/dashboard/guilds"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--panel-accent-deep)] hover:underline"
+          >
+            View all servers
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {topServers.length === 0 ? (
+          <p className="px-5 py-8 text-center text-sm text-[var(--panel-muted)] sm:px-6">
+            No servers to show yet.
+          </p>
+        ) : (
+          <div className="divide-y divide-[var(--panel-line)]">
+            {topServers.map((guild) => (
+              <Link
+                key={guild.id}
+                href={`/dashboard/guild/${guild.id}`}
+                className="flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-[var(--panel-raised)] sm:px-6"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-line)] bg-[var(--panel-raised)] text-[13px] font-bold text-[var(--panel-accent-deep)]">
+                  {guild.name.charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-semibold text-[var(--panel-ink)]">
+                    {guild.name}
+                  </span>
+                  <span className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--panel-muted)]">
+                    <Users className="h-3 w-3" />
+                    {(guild.member_count || 0).toLocaleString()} members
+                  </span>
+                </span>
+                <span className="rounded-full border border-[var(--panel-line)] bg-[var(--panel-raised)] px-2.5 py-1 text-[11px] font-semibold text-[var(--panel-muted)]">
+                  {planById(guild.plan).name}
+                </span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-[var(--panel-faint)]" />
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

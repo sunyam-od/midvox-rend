@@ -23,6 +23,7 @@ import { motion } from "framer-motion";
 import Lenis from "lenis";
 import { signIn, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { PLANS, formatPrice } from "@/lib/plans";
 
 const BRAND = process.env.NEXT_PUBLIC_BRAND_NAME || "MidVox";
 const BOT_INVITE = "/api/invite";
@@ -61,19 +62,6 @@ const FEATURE_BOARDS = [
   },
 ];
 
-const STATS = [
-  ["12,400+", "communities running better"],
-  ["4.2M+", "members supported"],
-  ["99.8%", "uptime, always on"],
-  ["<120ms", "average response time"],
-];
-
-const TESTIMONIALS = [
-  ["We stopped juggling five bots and a spreadsheet. Everything feels obvious now.", "Ari D.", "Community Lead"],
-  ["The dashboard feels like it was built by someone who has actually run a Discord server.", "Maya R.", "Server Owner"],
-  ["Moderation is quieter, onboarding is better, and our staff finally know where to look.", "Noah S.", "Operations"],
-];
-
 function ThemeToggle({ darkMode, onToggle }: { darkMode: boolean; onToggle: () => void }) {
   return (
     <button
@@ -92,6 +80,7 @@ function PreviewGallery() {
   return (
     <motion.div
       className="mob-gallery"
+      aria-label="Illustrative product preview"
       initial={{ opacity: 0, y: 26 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.25, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
@@ -122,6 +111,7 @@ function PreviewGallery() {
           <div className="mob-avatars"><i>A</i><i>J</i><i>M</i><i>+5</i></div>
         </motion.article>
       </div>
+      <p className="mob-preview-note">Illustrative product preview</p>
     </motion.div>
   );
 }
@@ -286,7 +276,8 @@ export default function HomePage() {
           <div className="mob-nav-links">
             <a href="#discover">Explore</a>
             <a href="#library">Library</a>
-            <a href="#stats">Numbers</a>
+            <a href="#pricing">Pricing</a>
+            <a href="#access">Access</a>
           </div>
           <div className="mob-nav-actions">
             <ThemeToggle darkMode={darkMode} onToggle={() => setDarkMode((value) => !value)} />
@@ -316,17 +307,10 @@ export default function HomePage() {
         </section>
 
         <section className="mob-trust-strip" aria-label="Platform benefits">
-          <span>Trusted community infrastructure</span><i />
-          <span>Set up in minutes</span><i />
-          <span>Designed for real teams</span><i />
-          <span>Built to grow with you</span>
-        </section>
-
-        <section id="stats" className="mob-numbers-section">
-          <p className="mob-overline">A growing community library</p>
-          <div className="mob-stat-grid">
-            {STATS.map(([number, label], index) => <motion.div key={label} initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.08 }}><strong>{number}</strong><span>{label}</span></motion.div>)}
-          </div>
+          <span>Discord OAuth access</span><i />
+          <span>Per-server settings</span><i />
+          <span>Owner-controlled admin</span><i />
+          <span>Self-hostable</span>
         </section>
 
         <section id="discover" className="mob-discover-section">
@@ -341,9 +325,97 @@ export default function HomePage() {
           <div className="mob-feature-stack">{FEATURE_BOARDS.map((board, index) => <FeatureBoard key={board.eyebrow} board={board} index={index} />)}</div>
         </section>
 
-        <section className="mob-quotes-section">
-          <div className="mob-section-intro"><span className="mob-overline">Made for community people</span><h2>Less admin. More belonging.</h2></div>
-          <div className="mob-quote-grid">{TESTIMONIALS.map(([quote, name, role], index) => <motion.figure key={name} initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.08 }}><blockquote>“{quote}”</blockquote><figcaption><span>{name}</span><small>{role}</small></figcaption></motion.figure>)}</div>
+        <section id="pricing" className="mx-auto w-full max-w-6xl px-5 py-20 sm:px-8">
+          <div className="mob-section-intro center">
+            <span className="mob-overline">Simple, honest pricing</span>
+            <h2>Start free. Upgrade when your community grows.</h2>
+            <p>
+              Every server has its own plan and its own daily download counter.
+              No per-member fees, no surprise overages, cancel any time.
+            </p>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {PLANS.map((plan) => (
+              <article
+                key={plan.id}
+                className={`relative flex flex-col rounded-[var(--radius-lg)] border bg-[var(--surface)] p-6 ${
+                  plan.highlighted
+                    ? "border-[var(--orange)] shadow-[0_18px_40px_rgba(138,154,91,0.16)]"
+                    : "border-[var(--border)]"
+                }`}
+              >
+                {plan.highlighted && (
+                  <span className="absolute right-5 top-5 rounded-full bg-[var(--orange)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
+                    Most popular
+                  </span>
+                )}
+                <h3 className="text-sm font-semibold text-[var(--ink)]">
+                  {plan.name}
+                </h3>
+                <p className="mt-3 flex items-baseline gap-1.5 text-[var(--ink)]">
+                  <span className="text-3xl font-semibold tracking-tight">
+                    {formatPrice(plan)}
+                  </span>
+                  <span className="text-xs font-medium text-[var(--ink-muted)]">
+                    / month
+                  </span>
+                </p>
+                <p className="mt-2 text-xs leading-5 text-[var(--ink-muted)]">
+                  {plan.tagline}
+                </p>
+                <ul className="mt-5 space-y-2.5">
+                  {plan.features.map((feature) => (
+                    <li
+                      key={feature}
+                      className="flex items-start gap-2 text-xs leading-5 text-[var(--ink-muted)]"
+                    >
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--green)]" />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+                <a
+                  href={plan.id === "free" ? BOT_INVITE : "/dashboard/billing"}
+                  target={plan.id === "free" ? "_blank" : undefined}
+                  rel={plan.id === "free" ? "noopener noreferrer" : undefined}
+                  className={`mt-6 inline-flex h-10 items-center justify-center gap-2 rounded-full text-[13px] font-semibold transition-colors ${
+                    plan.highlighted
+                      ? "bg-[var(--orange)] text-white hover:bg-[var(--orange-hover)]"
+                      : "border border-[var(--border-mid)] bg-[var(--surface-2)] text-[var(--ink)] hover:border-[var(--orange)]"
+                  }`}
+                >
+                  {plan.id === "free" ? "Add for free" : `Choose ${plan.name}`}
+                  <ArrowRight size={15} />
+                </a>
+              </article>
+            ))}
+          </div>
+
+          <p className="mt-6 text-center text-xs text-[var(--ink-faint)]">
+            Prices in USD. Payments are handled by Stripe. Read the{" "}
+            <a href="/refunds" className="underline hover:text-[var(--ink)]">
+              refund policy
+            </a>{" "}
+            and{" "}
+            <a href="/terms" className="underline hover:text-[var(--ink)]">
+              terms of service
+            </a>
+            .
+          </p>
+        </section>
+
+        <section id="access" className="mob-access-section">
+          <div className="mob-section-intro">
+            <span className="mob-overline">Access you can explain</span>
+            <h2>Only the right people get in.</h2>
+            <p>The dashboard uses Discord OAuth and checks permissions on the server. Server managers see their own servers, dashboard administrators see the overview, and only the bot owner can open the admin panel or account-login screens.</p>
+          </div>
+          <div className="mob-access-grid">
+            <div><span>01</span><h3>Server managers</h3><p>Manage Server or Administrator permission opens a server. Role changes also require Manage Roles.</p></div>
+            <div><span>02</span><h3>Dashboard admins</h3><p>An optional private allowlist for people who need cross-server visibility without owner controls.</p></div>
+            <div><span>03</span><h3>Bot owner</h3><p>Only accounts in OWNER_IDS can manage the bot&apos;s own sessions, health, and global announcements.</p></div>
+          </div>
         </section>
 
         <section className="mob-final-cta">
@@ -352,7 +424,7 @@ export default function HomePage() {
         </section>
       </main>
 
-      <footer className="mob-footer"><a href="#top" className="mob-brand"><span>m</span>{BRAND.toLowerCase()}</a><p>Built for communities that care about the details.</p><div><a href="/docs">Docs</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div></footer>
+      <footer className="mob-footer"><a href="#top" className="mob-brand"><span>m</span>{BRAND.toLowerCase()}</a><p>Built for communities that care about the details.</p><div><a href="/docs">Docs</a><a href="/pricing">Pricing</a><a href="/refunds">Refunds</a><a href="/cookies">Cookies</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Contact</a></div></footer>
     </div>
   );
 }

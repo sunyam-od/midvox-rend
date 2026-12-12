@@ -18,17 +18,15 @@ serverLink = SUPPORT_URL
 CMD_WEBHOOK_URL = os.getenv("CMD_WEBHOOK_URL")
 
 # ── Owner / Staff IDs ─────────────────────────────────────────────────────────
-# Edit OWNER_IDS in .env — comma-separated, no spaces needed.
-# Example:  OWNER_IDS = 870179991462236170,767979794411028491,1432771000629596225
+# OWNER_IDS is required in production. There is deliberately no built-in owner
+# ID: a missing value must not grant anybody operator access.
 
-def _parse_ids(env_key: str, defaults: list[int]) -> list[int]:
+def _parse_ids(env_key: str) -> list[int]:
     raw = os.getenv(env_key, "").strip()
-    if not raw:
-        return defaults
     ids = [int(p.strip()) for p in raw.split(",") if p.strip().isdigit()]
-    return ids or defaults
+    return ids
 
-OWNER_IDS:     list[int] = _parse_ids("OWNER_IDS",     [870179991462236170])
+OWNER_IDS:     list[int] = _parse_ids("OWNER_IDS")
 OWNER_IDS_STR: list[str] = [str(i) for i in OWNER_IDS]
 
 # Aliases kept for backwards compatibility with files that import these names

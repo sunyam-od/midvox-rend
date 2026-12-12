@@ -22,7 +22,7 @@
 
 MidVox is a full Discord management platform built for communities that want powerful automation without a fragmented setup. It combines a feature-rich Python bot, a responsive web dashboard, persistent per-server configuration, and private media processing in one Railway-ready service.
 
-Every guild keeps its own settings in MongoDB Atlas, so configuration survives redeployments and moves cleanly between hosting accounts.
+Guild configuration and user-scoped records are stored in separate MongoDB databases, so customer-server settings and personal data have independent retention and access boundaries. State survives redeployments and moves with the same `MONGO_URI`.
 
 ## What it can do
 
@@ -69,7 +69,7 @@ flowchart LR
 | Internal API | Python on `127.0.0.1:5001` | Secure bridge between the dashboard and bot |
 | Web dashboard | Next.js 14 on `0.0.0.0:8080` | OAuth login and guild configuration |
 | Media service | Local Cobalt on `127.0.0.1:9000` | Private supported-media processing |
-| Database | MongoDB Atlas | Durable, isolated settings for every guild |
+| Database | MongoDB Atlas | Separate durable guild, user, and system databases |
 
 ## Deploy on Railway
 
@@ -91,14 +91,61 @@ MidVox ships as one production Docker image. Railway should build the repository
 | Variable | Purpose |
 | :--- | :--- |
 | `TOKEN` | Discord bot token |
-| `OWNER_IDS` | Comma-separated Discord IDs with owner access |
+| `OWNER_IDS` | Comma-separated Discord IDs with owner access. Required; there is no built-in owner. |
+| `ADMIN_IDS` | Optional dashboard administrator allowlist. These accounts never receive owner-panel access. |
 | `DISCORD_CLIENT_ID` | Discord OAuth application ID |
 | `DISCORD_CLIENT_SECRET` | Discord OAuth client secret |
 | `NEXTAUTH_SECRET` | Random secret used to sign dashboard sessions |
 | `DASHBOARD_API_KEY` | Private key injected server-side by the authenticated dashboard proxy |
-| `MONGO_URI` | MongoDB connection string for persistent guild settings |
+| `MONGO_URI` | MongoDB connection string for durable guild, user, and system state |
 
 `start.sh` derives `NEXTAUTH_URL` from Railway's public domain at runtime, which prevents OAuth redirects from pointing to an older deployment.
+
+### Plans and billing (optional)
+
+Every server has a plan: **Free** (30 downloads/day, 2 watch channels),
+**Pro** ($9/month, 750/day, 10 channels, best quality), and **Business**
+($29/month, unlimited). The bot stores plans in `guild_plans` and daily counters
+in `plan_usage` in the guild database. Limits reset at 00:00 UTC.
+
+| Variable | Purpose |
+| :--- | :--- |
+| `STRIPE_SECRET_KEY` | Stripe secret key. Enables Checkout and the Customer Portal. |
+| `STRIPE_PRICE_PRO` | Recurring monthly Stripe price ID for Pro |
+| `STRIPE_PRICE_BUSINESS` | Recurring monthly Stripe price ID for Business |
+| `STRIPE_WEBHOOK_SECRET` | Signing secret for `https://YOUR_DOMAIN/api/stripe/webhook` |
+| `FREE_DOWNLOADS_PER_DAY` | Override the free daily download limit (default `30`) |
+| `FREE_DOWNLOAD_CHANNELS` | Override the free watch-channel limit (default `2`) |
+| `PRO_DOWNLOADS_PER_DAY` | Pro daily limit (default `750`; `0` = unlimited) |
+| `PRO_DOWNLOAD_CHANNELS` | Pro channel limit (default `10`; `0` = unlimited) |
+| `BUSINESS_DOWNLOADS_PER_DAY` | Business daily limit (default `0` = unlimited) |
+| `BUSINESS_DOWNLOAD_CHANNELS` | Business channel limit (default `0` = unlimited) |
+
+Without Stripe variables the dashboard stays in manual-grant mode: the bot owner
+can assign any plan from **Admin panel → Every server** or the billing page, and
+normal users see the plans but no working checkout button. The bot owner can
+also use `setplan <guild_id> <free|pro|business>` in Discord.
+
+The webhook verifies the `Stripe-Signature` header with Node's built-in
+`crypto` (no Stripe SDK), then forwards the event to the bot API. Replayed
+events are ignored via the `billing_events` collection.
+
+### Storage layout
+
+The bot keeps the legacy SQLite files as a runtime cache because existing cogs
+open them directly. Durable state is split into three MongoDB databases on the
+same cluster:
+
+| Database | Default name | Contents |
+| :--- | :--- | :--- |
+| Guild | `midvox_guilds` | Prefixes, modules, automod, tickets, logging, roles, and other server configuration |
+| User | `midvox_users` | XP, invite counters, warnings, jail records, birthdays, badges, and owner login sessions |
+| System | `midvox` | State manifests, emoji overrides, admin config, and migration metadata |
+
+Override the names with `MONGO_DB_NAME`, `GUILD_DB_NAME`, `USER_DB_NAME`, and
+`SYSTEM_DB_NAME`. On first startup after upgrading, whole-file state blobs are
+migrated into the split stores automatically. Keep a database backup before a
+major upgrade.
 
 Public YouTube Shorts are downloaded with yt-dlp first, using the bundled
 BotGuard PoToken server (`docker/youtube_session_server.py`) so YouTube's
@@ -121,13 +168,20 @@ requests. Empty or invalid files are rejected, temporary files are cleaned up,
 and failed providers pause for five minutes. No public instance is assumed
 reliable or added automatically.
 
-When every rendition is larger than the Discord upload budget, the downloader
-keeps the smallest source and re-encodes it to H.264/AAC instead of rejecting
-it. Only sources beyond the 100 MB compression cap (`MEDIA_SOURCE_MAX_BYTES`)
-or a failed encode are refused, so a normal Instagram Reel or YouTube Short
-does not fail with an upload-limit error.
+Instagram's API exposes several renditions. The downloader probes their sizes
+and prefers the best rendition that already fits the Discord upload budget, so
+the common case downloads and uploads without a re-encode. When every rendition
+is larger than the budget, it keeps the smallest source and re-encodes it with a
+single-pass H.264/AAC encode instead of rejecting it. Only sources beyond the
+100 MB compression cap (`MEDIA_SOURCE_MAX_BYTES`) or a failed encode are
+refused, so a normal Instagram Reel or YouTube Short does not fail with an
+upload-limit error.
 
-When Cobalt is blocked on Instagram, the downloader falls back to `yt-dlp`.
+When Cobalt is blocked on Instagram, the downloader falls back to the public
+embed page and then `yt-dlp`. Anonymous Reels try the embed page before Cobalt
+because datacenter Cobalt/yt-dlp requests are usually rejected; a saved session
+keeps Instagram's API first.
+
 Public posts work without credentials, but a browser session raises the
 success rate from datacenter IPs. These variables accept a raw `Cookie`
 header, a Cookie-Editor JSON export, a base64 Netscape export, or a path to a
@@ -158,8 +212,15 @@ required instead of repeating the raw extractor error.
 | `COBALT_PUBLIC_URL` | local URL | Public base URL generated for Cobalt when required |
 | `COBALT_WARP` | `0` | Routes Cobalt through private WARP egress (`WARP=1` is also accepted) |
 | `COBALT_HOSTED_PROVIDERS` | `[]` | JSON array of independent Cobalt API endpoints |
+| `INSTAGRAM_API_TIMEOUT` | `45` | Seconds allowed for Instagram's API route before falling back |
+| `INSTAGRAM_COBALT_TIMEOUT` | `40` | Seconds allowed for Cobalt on Instagram Reels |
 | `MEDIA_SOURCE_MAX_BYTES` | `104857600` | Largest source downloaded for later compression (100 MB) |
 | `EMOJI_SYNC` | `false` | Enables startup emoji synchronization |
+| `SERVER_COUNT_CHANNEL_ID` | unset | Optional channel renamed to this deployment's server count |
+| `USER_COUNT_CHANNEL_ID` | unset | Optional channel renamed to this deployment's member count |
+| `LOG_CHANNEL_ID` | unset | Optional channel that receives bot join notices |
+| `LAVALINK_HOST` / `LAVALINK_PASSWORD` | unset | Your own Lavalink node; music stays disabled when unset |
+| `GUILD_DB_NAME` / `USER_DB_NAME` / `SYSTEM_DB_NAME` | derived | Override the split MongoDB database names |
 | `SUPPORT_URL` | repository URL | Support link shown by bot commands |
 
 </details>
@@ -208,8 +269,8 @@ MidVox
 ## Validation
 
 ```bash
-python -m unittest discover -s bot/tests -v
-cd dashboard && npm run build
+python -m unittest discover -s tests -p "test_*.py" -v
+cd dashboard && npx tsc --noEmit && npm run build
 bash -n start.sh
 ```
 
@@ -240,6 +301,8 @@ snipe 25                              Show the oldest retained message
 ### Owner YouTube and Instagram login
 
 The downloader accepts explicit YouTube `/shorts/` and Instagram `/reel/` or `/reels/` links only. Regular videos, posts, images, stories, and ambiguous short URLs are ignored. If a download fails, MongoDB remembers it per guild; subsequent posts of that link remain visible while the bot retries. A successful upload clears the failure record.
+
+The admin panel and its account-login screens are available only to accounts in `OWNER_IDS`. Dashboard administrators in `ADMIN_IDS` can manage their servers but cannot open the owner panel.
 
 When YouTube requires sign-in, open **Admin Panel → Open YouTube login** (or `/dashboard/youtube-login`) while signed in with an account listed in `OWNER_IDS`. Click a field inside the remote browser and type or paste directly. Enter, Tab, Backspace, arrows and Ctrl+A are forwarded; Escape leaves keyboard control. The separate text box remains available as an alternative. Complete any Google verification yourself, return to YouTube, then choose **Save session and close**. This restarts Cobalt with the private session without restarting the bot.
 

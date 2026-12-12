@@ -85,6 +85,23 @@ Set `DISCORD_UPLOAD_LIMIT` only if you want a hard ceiling lower than the
 server limit. Set `MIDVOX_LOW_MEMORY_MAX_HEIGHT=1080` to allow 1080p (more
 memory and CPU).
 
+## Plans and download quotas
+
+The quota check runs before extraction and only touches one plan document and
+one daily counter per guild, cached for 60 seconds. It adds no measurable memory
+and fails open if MongoDB is temporarily unavailable, so a billing outage cannot
+stop downloads.
+
+Defaults: Free `30` downloads/day and `2` channels; Pro `750/day` and `10`
+channels; Business unlimited. Tune them with `FREE_DOWNLOADS_PER_DAY`,
+`FREE_DOWNLOAD_CHANNELS`, `PRO_DOWNLOADS_PER_DAY`, `PRO_DOWNLOAD_CHANNELS`,
+`BUSINESS_DOWNLOADS_PER_DAY`, and `BUSINESS_DOWNLOAD_CHANNELS` (`0` = unlimited).
+Existing servers with more channels than their plan limit are grandfathered;
+only new channel additions are capped.
+
+The `media-diagnose` operator probe bypasses `_download_and_send`, so it does not
+consume quota. Only real member links in watch channels are counted.
+
 ## Trade-offs
 
 - Compression is slower on a low-CPU instance. The default budget is 480p/360p

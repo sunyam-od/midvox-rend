@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Database, Eye, Lock, RefreshCw, ShieldCheck, UserCheck } from "lucide-react";
+import { CreditCard, Database, Eye, Lock, RefreshCw, ShieldCheck, UserCheck } from "lucide-react";
 import { LegalPage } from "@/components/public/legal-page";
 import { BRAND_NAME } from "@/lib/brand";
 
@@ -14,7 +14,7 @@ export default function PrivacyPage() {
       eyebrow="Privacy"
       title="Privacy policy"
       intro={`This page explains what ${BRAND_NAME} stores when you sign in or use the bot, why we store it, and the choices you have.`}
-      updated="15 November 2026"
+      updated="12 December 2026"
       sections={[
         {
           title: "What we collect",
@@ -48,10 +48,18 @@ export default function PrivacyPage() {
           ],
         },
         {
+          title: "Billing data",
+          icon: CreditCard,
+          body: [
+            "Paid plans are processed by Stripe. We store the plan assigned to a server, its status, the Stripe customer and subscription identifiers, and the current period end. We do not receive or store your card number or security code.",
+            "Stripe processes payment details under its own privacy policy. Invoices and receipts are sent to the email address attached to your Stripe customer. Billing events are logged so plan changes can be applied reliably.",
+          ],
+        },
+        {
           title: "Sharing and retention",
           icon: ShieldCheck,
           body: [
-            "We do not sell your data. Data is shared only with the infrastructure needed to run the service, such as our hosting provider and the Discord API, or where required by law.",
+            "We do not sell your data. Guild configuration and user-scoped records are kept in separate databases, and data is shared only with the infrastructure needed to run the service, such as our hosting provider and the Discord API, or where required by law.",
             "Server configuration is kept while the bot remains in that server. Removing the bot stops new processing, but existing records may remain until they are deleted. Short-lived backups may keep copies for a limited period.",
           ],
         },

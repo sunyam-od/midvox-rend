@@ -7,7 +7,8 @@ const securityHeaders = [
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   {
     key: 'Permissions-Policy',
-    value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    value:
+      'camera=(), microphone=(), geolocation=(), payment=(self "https://checkout.stripe.com"), usb=()',
   },
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
   { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
@@ -20,14 +21,14 @@ const securityHeaders = [
     value: [
       "default-src 'self'",
       "base-uri 'self'",
-      "form-action 'self'",
+      "form-action 'self' https://checkout.stripe.com https://billing.stripe.com",
       "frame-ancestors 'none'",
       "object-src 'none'",
       "img-src 'self' data: blob: https://cdn.discordapp.com",
       `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ''}`,
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' data:",
-      "connect-src 'self' ws: wss:",
+      "connect-src 'self' ws: wss: https://api.stripe.com",
     ].join('; '),
   },
 ]

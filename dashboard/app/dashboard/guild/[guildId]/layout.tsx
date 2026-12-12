@@ -1,10 +1,11 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronRight, Server, Settings, ShieldAlert } from "lucide-react";
+import { ChevronRight, Crown, Server, Settings, ShieldAlert, Users } from "lucide-react";
 import { canManageGuild } from "@/lib/discord-access";
 import { requireDashboardAccess } from "@/lib/dashboard-access";
 import { api } from "@/lib/api";
+import { planById } from "@/lib/plans";
 
 export const revalidate = 0;
 
@@ -15,13 +16,16 @@ interface GuildLayoutProps {
 
 export default async function GuildLayout({ children, params }: GuildLayoutProps) {
   const guildId = params.guildId;
-  const { guilds } = await requireDashboardAccess();
+  const { guilds, isOwner } = await requireDashboardAccess();
 
   let guild;
   let error = null;
 
   const guildAccess = guilds.find((item) => item.id === guildId);
-  if (!guildAccess || !canManageGuild(guildAccess)) {
+  const ownerAccess =
+    isOwner && (!guildAccess || !canManageGuild(guildAccess));
+
+  if (!isOwner && (!guildAccess || !canManageGuild(guildAccess))) {
     error = "You need Manage Server or Administrator permission for this server.";
   } else {
     try {
@@ -86,6 +90,19 @@ export default async function GuildLayout({ children, params }: GuildLayoutProps
             <span className="h-1.5 w-1.5 rounded-full bg-current" />
             Bot connected
           </span>
+          <span className="hidden items-center gap-1.5 rounded-full border border-[var(--panel-line)] bg-[var(--panel-raised)] px-2.5 py-1 text-[11px] font-semibold text-[var(--panel-muted)] md:inline-flex">
+            <Users className="h-3 w-3" />
+            {guild.member_count.toLocaleString()} members
+          </span>
+          <span className="hidden items-center gap-1.5 rounded-full border border-[var(--panel-line)] bg-[var(--panel-raised)] px-2.5 py-1 text-[11px] font-semibold text-[var(--panel-muted)] md:inline-flex">
+            {planById(guild.plan).name}
+          </span>
+          {ownerAccess && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-600">
+              <Crown className="h-3 w-3" />
+              Owner access
+            </span>
+          )}
         </div>
 
         <Link

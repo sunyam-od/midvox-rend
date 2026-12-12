@@ -101,10 +101,10 @@ export function LegalPage({
             </p>
           </div>
           <Link
-            href="/docs"
+            href="/contact"
             className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-[var(--panel-line)] bg-[var(--panel-paper)] px-4 text-xs font-semibold text-[var(--panel-ink)] transition-colors hover:border-[var(--panel-accent)]"
           >
-            Read the documentation
+            Contact us
           </Link>
         </div>
       </main>
@@ -114,15 +114,30 @@ export function LegalPage({
           <p>
             © {new Date().getFullYear()} {BRAND_NAME}
           </p>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <Link href="/docs" className="hover:text-[var(--panel-ink)]">
               Docs
+            </Link>
+            <Link href="/pricing" className="hover:text-[var(--panel-ink)]">
+              Pricing
+            </Link>
+            <Link href="/refunds" className="hover:text-[var(--panel-ink)]">
+              Refunds
+            </Link>
+            <Link href="/cookies" className="hover:text-[var(--panel-ink)]">
+              Cookies
+            </Link>
+            <Link href="/dmca" className="hover:text-[var(--panel-ink)]">
+              DMCA
             </Link>
             <Link href="/privacy" className="hover:text-[var(--panel-ink)]">
               Privacy
             </Link>
             <Link href="/terms" className="hover:text-[var(--panel-ink)]">
               Terms
+            </Link>
+            <Link href="/contact" className="hover:text-[var(--panel-ink)]">
+              Contact
             </Link>
           </div>
         </div>

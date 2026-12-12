@@ -39,6 +39,14 @@ from media_quality import (
 )
 
 from media_links import short_media_link
+from utils.plans import (
+    PlanLimitError,
+    normalize_plan_id,
+    plan_limits,
+    quota_remaining,
+    today_key,
+    usage_id,
+)
 
 CONFIG_DEFAULTS = {
     "enabled": False,
@@ -206,6 +214,11 @@ class InstaDownloader(commands.Cog):
         self._last_failure_reason = ""
         self._last_attempt_log = []
         self._status_label = "Downloading"
+        # Commercial quota cache. Plan lookups are cheap (one document per
+        # guild) but the download listener runs on every media link, so keep a
+        # short cache and update it in memory after each counted download.
+        self._plan_cache = {}
+        self._plan_notice_at = {}
 
     @property
     def mongo(self):
@@ -230,6 +243,101 @@ class InstaDownloader(commands.Cog):
         except Exception as e:
             print(f"\033[33m◈ MongoDB: lazy connect failed (InstaDL) — {e}\033[0m")
             return False
+
+    # ── SQLite mirror ──────────────────────────────────────────────────
+
+    def _billing_url(self):
+        base = (
+            os.getenv("NEXTAUTH_URL")
+            or os.getenv("PROJECT_URL")
+            or os.getenv("RENDER_EXTERNAL_URL")
+            or ""
+        ).strip().rstrip("/")
+        return f"{base}/dashboard/billing" if base else "the dashboard"
+
+    async def _plan_snapshot(self, guild_id):
+        """Return the guild plan plus today's counter, cached for 60 seconds."""
+        now = time.monotonic()
+        cached = self._plan_cache.get(guild_id)
+        if cached and cached["expires"] > now:
+            return cached
+
+        plan_id = "free"
+        downloads = 0
+        if self.mongo:
+            try:
+                doc = await self.mongo.guild_plans.find_one({"_id": str(guild_id)})
+                plan_id = normalize_plan_id((doc or {}).get("plan"))
+                usage = await self.mongo.plan_usage.find_one(
+                    {"_id": usage_id(guild_id)}
+                )
+                downloads = int((usage or {}).get("downloads") or 0)
+            except Exception as error:
+                print(f"[InstaDL] plan lookup failed for {guild_id}: {error}")
+
+        snapshot = {
+            "plan": plan_id,
+            "limits": plan_limits(plan_id),
+            "downloads": downloads,
+            "expires": now + 60,
+        }
+        self._plan_cache[guild_id] = snapshot
+        return snapshot
+
+    async def _consume_download(self, guild_id):
+        """Count one download against the guild's daily quota.
+
+        Counting happens before extraction so a flood of failing links cannot
+        bypass the free limit. MongoDB failures fail open: a billing outage must
+        never stop downloads.
+        """
+        snapshot = await self._plan_snapshot(guild_id)
+        limit = int(snapshot["limits"]["downloads_per_day"])
+        if limit > 0 and snapshot["downloads"] >= limit:
+            return False, snapshot
+
+        snapshot["downloads"] += 1
+        if self.mongo:
+            try:
+                await self.mongo.plan_usage.update_one(
+                    {"_id": usage_id(guild_id)},
+                    {
+                        "$inc": {"downloads": 1},
+                        "$setOnInsert": {
+                            "guild_id": int(guild_id),
+                            "date": today_key(),
+                            "sources": {},
+                        },
+                    },
+                    upsert=True,
+                )
+            except Exception as error:
+                print(f"[InstaDL] usage counter failed for {guild_id}: {error}")
+        return True, snapshot
+
+    async def _send_plan_limit(self, message, snapshot):
+        """Tell the channel once per hour that the free quota is exhausted."""
+        guild_id = message.guild.id
+        now = time.monotonic()
+        if now - self._plan_notice_at.get(guild_id, 0.0) < 3600:
+            return
+        self._plan_notice_at[guild_id] = now
+
+        limit = int(snapshot["limits"]["downloads_per_day"])
+        remaining = quota_remaining(snapshot["plan"], snapshot["downloads"])
+        text = (
+            f"**Daily download limit reached** — this server has used "
+            f"**{snapshot['downloads']}/{limit}** downloads today"
+            + ("" if remaining is None else f" ({remaining} left)")
+            + ".\n"
+            f"Pro raises the limit to **750 downloads per day** and unlocks "
+            f"up to 10 channels. Upgrade or ask a server manager to review the "
+            f"plan: {self._billing_url()}"
+        )
+        try:
+            await self._send_status(message.channel, text, reference=None, auto_delete=45)
+        except Exception:
+            pass
 
     # ── SQLite mirror ──────────────────────────────────────────────────
 
@@ -388,6 +496,20 @@ class InstaDownloader(commands.Cog):
         return await self.get_config(guild_id)
 
     async def add_channel(self, guild_id, channel_id):
+        await self._ensure_mongo()
+        current = await self.get_config(guild_id)
+        snapshot = await self._plan_snapshot(guild_id)
+        limit = int(snapshot["limits"]["channels"])
+        channels = current.get("channels") or []
+        if (
+            limit > 0
+            and str(channel_id) not in channels
+            and len(channels) >= limit
+        ):
+            raise PlanLimitError(
+                f"The {snapshot['plan'].capitalize()} plan allows {limit} download "
+                "channel(s). Upgrade the server plan to add more."
+            )
         try:
             async with self._sqlite_conn() as db:
                 await self._ensure_tables(db)
@@ -973,6 +1095,21 @@ class InstaDownloader(commands.Cog):
         # another download while this one is still in flight.
         self._pending_downloads.add(failure_key)
 
+        allowed, plan_snapshot = await self._consume_download(message.guild.id)
+        if not allowed:
+            self._pending_downloads.discard(failure_key)
+            if config.get("delete_original"):
+                try:
+                    await message.delete()
+                except Exception:
+                    pass
+            print(
+                f"[InstaDL] free quota reached for guild {message.guild.id} "
+                f"({plan_snapshot['downloads']} downloads today)"
+            )
+            await self._send_plan_limit(message, plan_snapshot)
+            return
+
         self._status_label = "Downloading"
         status = await self._send_status(
             message.channel, "Downloading ⏳", reference=None, auto_delete=0
@@ -1044,8 +1181,8 @@ class InstaDownloader(commands.Cog):
                             }},
                             upsert=True,
                         )
-                except Exception:
-                    print("[InstaDL] could not persist download failure history")
+                except Exception as error:
+                    print(f"[InstaDL] could not persist download failure history: {error}")
             self._active_status_id = None
             if animation:
                 animation.cancel()
