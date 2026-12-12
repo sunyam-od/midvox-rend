@@ -471,7 +471,9 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
             </h2>
             <p className="mt-1 text-xs text-[var(--panel-muted)]">
               Member counts, daily usage, and plan control for every server the
-              bot is in. You can open any server from here.
+              bot is in. Use <span className="font-semibold text-[var(--panel-ink)]">Join</span> to
+              open or join a server, and <span className="font-semibold text-[var(--panel-ink)]">Make me admin</span> to
+              grant your account Administrator.
             </p>
           </div>
 
@@ -524,7 +526,7 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] text-left text-sm">
+              <table className="w-full min-w-[760px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-[var(--panel-line)] text-[11px] uppercase tracking-wide text-[var(--panel-faint)]">
                     <th className="px-5 py-3 font-semibold">Server</th>
@@ -586,7 +588,7 @@ export function AdminContent({ canManageOwnerLogins = false }: { canManageOwnerL
                           </span>
                         </td>
                         <td className="px-5 py-3">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex flex-wrap items-center justify-end gap-2">
                             <select
                               value={planById(server.plan).id}
                               onChange={(event) =>
